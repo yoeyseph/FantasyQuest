@@ -54,11 +54,4 @@ public class GameAI {
         }
         return true;
     }
-
-    public void display(Queue<Monster> encounters) {
-        for (Monster monster : encounters) {
-            System.out.print(monster.getName() + " ");
-        }
-        System.out.println();
-    }
 }

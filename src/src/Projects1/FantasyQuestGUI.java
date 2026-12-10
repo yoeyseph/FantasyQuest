@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -106,7 +107,6 @@ public class FantasyQuestGUI extends JPanel {
 
         roomBanner.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         roomBanner.setForeground(TEXT_COLOR);
-        roomBanner.setHorizontalAlignment(SwingConstants.CENTER);
         roomBanner.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_COLOR),
                 new EmptyBorder(7, 12, 7, 12)));
@@ -140,15 +140,13 @@ public class FantasyQuestGUI extends JPanel {
         doorsWrapper.setBorder(createPanelBorder("Doors"));
         doorsWrapper.add(doorsPanel, BorderLayout.NORTH);
 
-        JTextArea hints = new JTextArea("Walk with W A S D or the arrow keys.\n\n"
+        JLabel hints = new JLabel("<html><body style='width:240px'>"
+                + "Walk with W A S D or the arrow keys.<br><br>"
                 + "Follow Trail moves one room along the shortest path to the closest monster."
-                + "\n\nRed dot: monsters. Gold line: trail.");
-        hints.setEditable(false);
-        hints.setLineWrap(true);
-        hints.setWrapStyleWord(true);
-        hints.setOpaque(false);
+                + "</body></html>");
         hints.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         hints.setForeground(TEXT_COLOR);
+        hints.setVerticalAlignment(SwingConstants.TOP);
         hints.setBorder(new EmptyBorder(4, 4, 4, 4));
 
         JPanel hintsWrapper = new JPanel(new BorderLayout());
@@ -289,18 +287,13 @@ public class FantasyQuestGUI extends JPanel {
             return;
         }
 
-        boolean won = gameAI.fightBattle(currentRoom.getMonsters(), player.getCurrency(), player.getItems());
-        if (won) {
-            showMessage(next.getName() + " defeated!\n\n"
-                    + "Rewards\n"
-                    + "Currency (gold, silver, copper): " + next.getCurrency() + "\n"
-                    + "Item: " + next.getItem());
-            addHistory("Victory in " + currentRoom.getName() + ": " + next.getName()
-                    + " | Currency: " + next.getCurrency() + " | Item: " + next.getItem());
-        } else {
-            showMessage("There are no enemies nearby.");
-            addHistory("No battle: no monsters in " + currentRoom.getName() + ".");
-        }
+        gameAI.fightBattle(currentRoom.getMonsters(), player.getCurrency(), player.getItems());
+        showMessage(next.getName() + " defeated!\n\n"
+                + "Rewards\n"
+                + "Currency (gold, silver, copper): " + next.getCurrency() + "\n"
+                + "Item: " + next.getItem());
+        addHistory("Victory in " + currentRoom.getName() + ": " + next.getName()
+                + " | Currency: " + next.getCurrency() + " | Item: " + next.getItem());
 
         updateAll();
 
@@ -313,28 +306,26 @@ public class FantasyQuestGUI extends JPanel {
 
     /** Moves one room along the shortest path to the closest monster. */
     private void hunt() {
-        if (currentRoom.hasMonster()) {
-            showMessage("Monsters are here. Press Fight first.");
-            addHistory("Trail: monsters already in " + currentRoom.getName() + ".");
-            return;
-        }
-
         Room target = dungeon.nearestMonster(currentRoom);
         if (target == null) {
+            trail.clear();
             showMessage("No monsters remain. The realm is safe.");
+            addHistory("Trail: the realm is safe.");
+            return;
+        }
+        if (target == currentRoom) {
+            showMessage("Monsters are here. Press Fight first.");
+            addHistory("Trail: monsters already in " + currentRoom.getName() + ".");
             return;
         }
 
         List<Room> path = dungeon.findPath(currentRoom, target);
         if (path.size() < 2) return;
 
-        Room next = path.get(1);
+        trail = new ArrayList<>(path.subList(1, path.size()));
         addHistory("Trail: " + (path.size() - 1) + " room(s) to "
-                + target.getName() + ". Moving to " + next.getName() + ".");
-        trail = path;
-        moveTo(next, false);
-        trail = dungeon.findPath(currentRoom, target);
-        minimap.repaint();
+                + target.getName() + ". Moving to " + path.get(1).getName() + ".");
+        enterRoom(path.get(1));
     }
 
     private void addMonsters() {
@@ -360,13 +351,15 @@ public class FantasyQuestGUI extends JPanel {
         showMessage("A new adventure begins. The map is hidden again.");
     }
 
+    /** Walks through a door by hand. This clears the trail. */
     private void moveTo(Room target) {
-        moveTo(target, true);
+        trail.clear();
+        enterRoom(target);
     }
 
-    private void moveTo(Room target, boolean clearTrail) {
+    /** Enters an adjacent room. Follow Trail uses this too. */
+    private void enterRoom(Room target) {
         if (!currentRoom.getNeighbors().contains(target)) return;
-        if (clearTrail) trail.clear();
         currentRoom = target;
         target.setVisited(true);
         showMessage(describeRoom());
@@ -390,38 +383,35 @@ public class FantasyQuestGUI extends JPanel {
         return sb.toString();
     }
 
+    /** The map is built on straight lines, so one door lies in each direction. */
     private Room neighborAt(int dx, int dy) {
         Room best = null;
         int bestScore = 0;
-        int bestDistance = Integer.MAX_VALUE;
         for (Room neighbor : currentRoom.getNeighbors()) {
-            int roomDx = neighbor.getGridX() - currentRoom.getGridX();
-            int roomDy = neighbor.getGridY() - currentRoom.getGridY();
-            int score = roomDx * dx + roomDy * dy;
-            int distance = Math.abs(roomDx) + Math.abs(roomDy);
-            if (score > bestScore || (score > 0 && score == bestScore && distance < bestDistance)) {
+            int score = (neighbor.getGridX() - currentRoom.getGridX()) * dx
+                    + (neighbor.getGridY() - currentRoom.getGridY()) * dy;
+            if (score > bestScore) {
                 best = neighbor;
                 bestScore = score;
-                bestDistance = distance;
             }
         }
         return best;
     }
 
     private void bindKeys() {
-        bindMove("W", 0, -1);
-        bindMove("A", -1, 0);
-        bindMove("S", 0, 1);
-        bindMove("D", 1, 0);
-        bindMove("UP", 0, -1);
-        bindMove("LEFT", -1, 0);
-        bindMove("DOWN", 0, 1);
-        bindMove("RIGHT", 1, 0);
+        bindMove(KeyEvent.VK_W, 0, -1);
+        bindMove(KeyEvent.VK_A, -1, 0);
+        bindMove(KeyEvent.VK_S, 0, 1);
+        bindMove(KeyEvent.VK_D, 1, 0);
+        bindMove(KeyEvent.VK_UP, 0, -1);
+        bindMove(KeyEvent.VK_LEFT, -1, 0);
+        bindMove(KeyEvent.VK_DOWN, 0, 1);
+        bindMove(KeyEvent.VK_RIGHT, 1, 0);
     }
 
-    private void bindMove(String key, int dx, int dy) {
-        String name = "move-" + key;
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), name);
+    private void bindMove(int keyCode, int dx, int dy) {
+        String name = "move-" + keyCode;
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0), name);
         getActionMap().put(name, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -438,6 +428,8 @@ public class FantasyQuestGUI extends JPanel {
     // ---- view updates ------------------------------------------------
 
     private void updateAll() {
+        // a trail that reaches a cleared room is out of date
+        if (!trail.isEmpty() && !trail.get(trail.size() - 1).hasMonster()) trail.clear();
         updateRoomBanner();
         rebuildDoors();
         updatePlayerStatus();
@@ -524,9 +516,8 @@ public class FantasyQuestGUI extends JPanel {
 
         @Override
         public String getToolTipText(MouseEvent event) {
-            if (dungeon == null) return null;
             for (Room room : dungeon.allRooms()) {
-                if (!room.isVisited() && !trail.contains(room)) continue;
+                if (!room.isVisited()) continue;
                 if (boundsOf(room).contains(event.getPoint())) {
                     int count = room.getMonsters().size();
                     String detail = count == 0 ? "cleared" : count + (count == 1 ? " monster" : " monsters");

@@ -115,19 +115,22 @@ public class DungeonGraph {
         return value;
     }
 
-    /** Hand-built demo map. The extra doors make loops, not just a chain. */
+    /**
+     Hand-built demo map. The extra doors make loops, not just a chain.
+     Every door runs straight, so one key (W A S D) opens one door.
+     */
     public static DungeonGraph demoMap() {
         DungeonGraph graph = new DungeonGraph();
 
         graph.addRoom("village", "Village", 0, 2);
-        graph.addRoom("marsh", "Fen Marsh", 1, 3);
+        graph.addRoom("marsh", "Fen Marsh", 0, 4);
         graph.addRoom("crossroads", "Crossroads", 2, 2);
         graph.addRoom("cave", "Cave Mouth", 2, 0);
         graph.addRoom("forest", "Dark Forest", 2, 4);
         graph.addRoom("ruins", "Sunken Ruins", 4, 4);
-        graph.addRoom("pass", "Mountain Pass", 4, 2);
-        graph.addRoom("lake", "Black Lake", 5, 3);
-        graph.addRoom("tower", "Old Tower", 6, 1);
+        graph.addRoom("pass", "Mountain Pass", 6, 2);
+        graph.addRoom("lake", "Black Lake", 6, 4);
+        graph.addRoom("tower", "Old Tower", 6, 0);
 
         graph.connect("village", "crossroads");
         graph.connect("village", "marsh");
