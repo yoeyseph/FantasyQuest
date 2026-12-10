@@ -1,15 +1,17 @@
 package Projects1;
 
-// SHOUTOUT CHAT GPT
-
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
-public class FantasyQuestGUI extends JFrame {
+public class FantasyQuestGUI extends JPanel {
 
     //defining colors ----------------------------------------------------
     private static final Color WINDOW_BACKGROUND = new Color(246, 243, 235);
@@ -19,91 +21,152 @@ public class FantasyQuestGUI extends JFrame {
     private static final Color FIGHT_RED = new Color(205, 112, 107);
     private static final Color FIGHT_RED_HOVER = new Color(216, 128, 122);
     private static final Color FIGHT_RED_PRESSED = new Color(184, 91, 87);
+    private static final Color PARCHMENT = new Color(239, 232, 216);
+    private static final Color UNKNOWN_ROOM = new Color(223, 216, 201);
+    private static final Color TRAIL_GOLD = new Color(178, 136, 58);
+
+    // minimap geometry ------------------------------------------------
+    private static final int CELL = 52;
+    private static final int PAD = 26;
+    private static final int ROOM_SIZE = 26;
 
     private final GameAI gameAI;
     private final Player player;
 
-    private final JLabel nextBattleLabel = new JLabel(" ");
+    private DungeonGraph dungeon;
+    private Room currentRoom;
+    private List<Room> trail = new ArrayList<>();
+
+    private final JLabel roomBanner = new JLabel(" ", SwingConstants.CENTER);
     private final JLabel currencyStatusLabel = new JLabel();
     private final JLabel itemStatusLabel = new JLabel();
     private final JTextArea resultArea = new JTextArea(5, 34);
     private final JTextArea historyArea = new JTextArea(8, 34);
-    private final JButton fightButton = new JButton("Fight Battle");
+    private final JButton fightButton = new JButton("Fight");
+    private final JButton huntButton = new JButton("Follow Trail");
+    private final JPanel doorsPanel = new JPanel(new GridLayout(0, 2, 8, 8));
+    private final MinimapPanel minimap = new MinimapPanel();
 
     public FantasyQuestGUI(GameAI gameAI, Player player) {
-        super("Fantasy Quest — Monster Encounters");
         this.gameAI = gameAI;
         this.player = player;
 
-        buildGui();
-        updateNextBattleLabel();
-        updatePlayerStatus();
-        showMessage("Your adventure awaits. Choose an action to begin.");
+        startAdventure();
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(680, 570));
-        pack();
-        setLocationRelativeTo(null);
-        setVisible(true);
+        buildGui();
+        bindKeys();
+        updateAll();
+        showMessage("Your adventure begins at the Village. Press Follow Trail to find the nearest monster, "
+                + "or walk with W A S D / arrow keys.");
     }
 
+    // ---- world setup -------------------------------------------------
+
+    private void startAdventure() {
+        dungeon = DungeonGraph.demoMap();
+        populate();
+        currentRoom = dungeon.get("village");
+        currentRoom.setVisited(true);
+        trail = new ArrayList<>();
+    }
+
+    private void populate() {
+        for (Room room : dungeon.allRooms()) {
+            if (room.getId().equals("village")) continue;
+            if (room.isBoss()) {
+                room.getMonsters().add(new Orc());
+                room.getMonsters().add(new Boss());
+            } else {
+                gameAI.addRandom(room.getMonsters());
+            }
+        }
+    }
+
+    // ---- GUI ---------------------------------------------------------
 
     /**
      Builds and arranges all GUI components including:
-     - Header
-     - Control buttons
+     - Header with the current room
+     - Dungeon minimap and door buttons
      - Player status panel
      - Battle result area
      - Battle history area
      */
     private void buildGui() {
-        setIconImage(createWindowIcon());
+        setLayout(new BorderLayout(14, 12));
+        setBorder(new EmptyBorder(14, 16, 14, 16));
+        setBackground(WINDOW_BACKGROUND);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(14, 14));
-        mainPanel.setBorder(new EmptyBorder(16, 18, 16, 18));
-        mainPanel.setBackground(WINDOW_BACKGROUND);
-
+        // header
         JPanel headerPanel = new JPanel(new BorderLayout(0, 8));
         headerPanel.setOpaque(false);
         JLabel titleLabel = new JLabel("FANTASY QUEST", SwingConstants.CENTER);
         titleLabel.setFont(new Font(Font.SERIF, Font.BOLD, 25));
         titleLabel.setForeground(new Color(79, 63, 44));
-        nextBattleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-        nextBattleLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        nextBattleLabel.setForeground(TEXT_COLOR);
-        nextBattleLabel.setBorder(BorderFactory.createCompoundBorder(
+
+        roomBanner.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        roomBanner.setForeground(TEXT_COLOR);
+        roomBanner.setHorizontalAlignment(SwingConstants.CENTER);
+        roomBanner.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_COLOR),
-                new EmptyBorder(10, 12, 10, 12)));
-        nextBattleLabel.setOpaque(true);
-        nextBattleLabel.setBackground(new Color(239, 232, 216));
+                new EmptyBorder(7, 12, 7, 12)));
+        roomBanner.setOpaque(true);
+        roomBanner.setBackground(PARCHMENT);
+
         headerPanel.add(titleLabel, BorderLayout.NORTH);
-        headerPanel.add(nextBattleLabel, BorderLayout.CENTER);
+        headerPanel.add(roomBanner, BorderLayout.CENTER);
 
-        JPanel buttonPanel = new JPanel(new GridLayout(1, 4, 9, 9));
-        buttonPanel.setOpaque(false);
-        JButton itemsButton = new JButton("Check Items");
-        JButton addMonstersButton = new JButton("Add Monsters");
-        JButton newGameButton = new JButton("New Game");
-        styleButton(fightButton, true);
-        styleButton(itemsButton, false);
-        styleButton(addMonstersButton, false);
-        styleButton(newGameButton, false);
+        // left: minimap + doors
+        minimap.setPreferredSize(new Dimension(
+                (dungeon.maxX() - dungeon.minX()) * CELL + 2 * PAD,
+                (dungeon.maxY() - dungeon.minY()) * CELL + 2 * PAD));
 
-        fightButton.addActionListener(e -> fightBattle());
-        itemsButton.addActionListener(e -> showMessage(player.displayItems()));
-        addMonstersButton.addActionListener(e -> addMonsters());
-        newGameButton.addActionListener(e -> startNewGame());
+        JPanel mapWrapper = new JPanel(new BorderLayout(0, 2));
+        mapWrapper.setBackground(PARCHMENT);
+        mapWrapper.setBorder(createPanelBorder("Dungeon Map"));
+        mapWrapper.add(minimap, BorderLayout.CENTER);
 
-        buttonPanel.add(fightButton);
-        buttonPanel.add(itemsButton);
-        buttonPanel.add(addMonstersButton);
-        buttonPanel.add(newGameButton);
+        JLabel legend = new JLabel("<html><span style='color:#cd706b'>●</span> monsters&nbsp;&nbsp;"
+                + "<span style='color:#b2883a'>—</span> trail&nbsp;&nbsp;"
+                + "<span style='color:#9d937f'>◌</span> unexplored</html>");
+        legend.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        legend.setForeground(TEXT_COLOR);
+        legend.setBorder(new EmptyBorder(1, 4, 4, 4));
+        mapWrapper.add(legend, BorderLayout.SOUTH);
 
-        JPanel controls = new JPanel(new BorderLayout(0, 10));
-        controls.setOpaque(false);
-        controls.add(headerPanel, BorderLayout.NORTH);
-        controls.add(buttonPanel, BorderLayout.CENTER);
+        doorsPanel.setOpaque(false);
+        JPanel doorsWrapper = new JPanel(new BorderLayout());
+        doorsWrapper.setOpaque(false);
+        doorsWrapper.setBorder(createPanelBorder("Doors"));
+        doorsWrapper.add(doorsPanel, BorderLayout.NORTH);
 
+        JTextArea hints = new JTextArea("Walk with W A S D or the arrow keys.\n\n"
+                + "Follow Trail moves one room along the shortest path to the closest monster."
+                + "\n\nRed dot: monsters. Gold line: trail.");
+        hints.setEditable(false);
+        hints.setLineWrap(true);
+        hints.setWrapStyleWord(true);
+        hints.setOpaque(false);
+        hints.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        hints.setForeground(TEXT_COLOR);
+        hints.setBorder(new EmptyBorder(4, 4, 4, 4));
+
+        JPanel hintsWrapper = new JPanel(new BorderLayout());
+        hintsWrapper.setOpaque(false);
+        hintsWrapper.setBorder(createPanelBorder("How to Play"));
+        hintsWrapper.add(hints, BorderLayout.NORTH);
+
+        JPanel leftStack = new JPanel(new BorderLayout());
+        leftStack.setOpaque(false);
+        leftStack.add(doorsWrapper, BorderLayout.NORTH);
+        leftStack.add(hintsWrapper, BorderLayout.CENTER);
+
+        JPanel leftPanel = new JPanel(new BorderLayout(0, 10));
+        leftPanel.setOpaque(false);
+        leftPanel.add(mapWrapper, BorderLayout.NORTH);
+        leftPanel.add(leftStack, BorderLayout.CENTER);
+
+        // right: status, latest update, history
         JPanel statusPanel = new JPanel(new GridLayout(2, 1, 4, 4));
         statusPanel.setBackground(PANEL_BACKGROUND);
         statusPanel.setBorder(createPanelBorder("Adventurer Status"));
@@ -117,46 +180,75 @@ public class FantasyQuestGUI extends JFrame {
         resultArea.setEditable(false);
         resultArea.setLineWrap(true);
         resultArea.setWrapStyleWord(true);
-        resultArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 15));
+        resultArea.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 14));
         resultArea.setForeground(TEXT_COLOR);
         resultArea.setBackground(PANEL_BACKGROUND);
         resultArea.setMargin(new Insets(10, 11, 10, 11));
         JScrollPane resultScroll = new JScrollPane(resultArea);
         resultScroll.setBorder(createPanelBorder("Latest Update"));
-        resultScroll.setPreferredSize(new Dimension(400, 130));
+        resultScroll.setPreferredSize(new Dimension(400, 190));
 
         historyArea.setEditable(false);
         historyArea.setLineWrap(true);
         historyArea.setWrapStyleWord(true);
-        historyArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        historyArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         historyArea.setForeground(TEXT_COLOR);
         historyArea.setBackground(PANEL_BACKGROUND);
         historyArea.setMargin(new Insets(9, 10, 9, 10));
         JScrollPane historyScroll = new JScrollPane(historyArea);
-        historyScroll.setBorder(createPanelBorder("Battle History"));
+        historyScroll.setBorder(createPanelBorder("Adventure Log"));
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, resultScroll, historyScroll);
-        splitPane.setResizeWeight(0.38);
+        splitPane.setResizeWeight(0.45);
         splitPane.setBorder(null);
         splitPane.setOpaque(false);
         splitPane.setDividerSize(8);
 
-        JPanel lowerPanel = new JPanel(new BorderLayout(0, 10));
-        lowerPanel.setOpaque(false);
-        lowerPanel.add(statusPanel, BorderLayout.NORTH);
-        lowerPanel.add(splitPane, BorderLayout.CENTER);
+        JPanel rightPanel = new JPanel(new BorderLayout(0, 10));
+        rightPanel.setOpaque(false);
+        rightPanel.add(statusPanel, BorderLayout.NORTH);
+        rightPanel.add(splitPane, BorderLayout.CENTER);
 
-        mainPanel.add(controls, BorderLayout.NORTH);
-        mainPanel.add(lowerPanel, BorderLayout.CENTER);
-        setContentPane(mainPanel);
+        JPanel centerPanel = new JPanel(new BorderLayout(14, 0));
+        centerPanel.setOpaque(false);
+        centerPanel.add(leftPanel, BorderLayout.WEST);
+        centerPanel.add(rightPanel, BorderLayout.CENTER);
+
+        // bottom: actions
+        JPanel buttonPanel = new JPanel(new GridLayout(1, 5, 9, 9));
+        buttonPanel.setOpaque(false);
+        JButton itemsButton = new JButton("Check Items");
+        JButton addMonstersButton = new JButton("Add Monsters");
+        JButton newGameButton = new JButton("New Game");
+        styleButton(fightButton, true);
+        styleButton(huntButton, true);
+        styleButton(itemsButton, false);
+        styleButton(addMonstersButton, false);
+        styleButton(newGameButton, false);
+
+        fightButton.addActionListener(e -> fightBattle());
+        huntButton.addActionListener(e -> hunt());
+        itemsButton.addActionListener(e -> showMessage(player.displayItems()));
+        addMonstersButton.addActionListener(e -> addMonsters());
+        newGameButton.addActionListener(e -> startNewGame());
+
+        buttonPanel.add(fightButton);
+        buttonPanel.add(huntButton);
+        buttonPanel.add(itemsButton);
+        buttonPanel.add(addMonstersButton);
+        buttonPanel.add(newGameButton);
+
+        add(headerPanel, BorderLayout.NORTH);
+        add(centerPanel, BorderLayout.CENTER);
+        add(buttonPanel, BorderLayout.SOUTH);
     }
 
-    private void styleButton(JButton button, boolean fight) {
-        Color normal = fight ? FIGHT_RED : new Color(232, 226, 213);
-        Color hover = fight ? FIGHT_RED_HOVER : new Color(241, 236, 226);
-        Color pressed = fight ? FIGHT_RED_PRESSED : new Color(218, 209, 192);
+    private void styleButton(JButton button, boolean strong) {
+        Color normal = strong ? FIGHT_RED : new Color(232, 226, 213);
+        Color hover = strong ? FIGHT_RED_HOVER : new Color(241, 236, 226);
+        Color pressed = strong ? FIGHT_RED_PRESSED : new Color(218, 209, 192);
         button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        button.setForeground(fight ? new Color(50, 28, 27) : TEXT_COLOR);
+        button.setForeground(strong ? new Color(50, 28, 27) : TEXT_COLOR);
         button.setBackground(normal);
         button.setOpaque(true);
         button.setFocusPainted(false);
@@ -187,61 +279,193 @@ public class FantasyQuestGUI extends JFrame {
                 new EmptyBorder(5, 5, 5, 5));
     }
 
-    /**
-     Simulates a battle against the next monster in the queue.
-     Updates rewards, player inventory, status labels,
-     battle history, and encounter queue.
-     */
+    // ---- actions -----------------------------------------------------
+
     private void fightBattle() {
-        Monster next = gameAI.getMonsterEncounters().peek();
+        Monster next = currentRoom.getMonsters().peek();
         if (next == null) {
-            String message = "No monsters remain. Add more monsters or start a new game.";
-            showMessage(message);
-            addHistory("No battle: the encounter queue is empty.");
-            updateNextBattleLabel();
+            showMessage("No monsters in " + currentRoom.getName() + ".\n\nThe way is clear.");
+            addHistory("No battle: " + currentRoom.getName() + " is empty.");
             return;
         }
 
-        boolean won = gameAI.fightBattle(player.getCurrency(), player.getItems());
+        boolean won = gameAI.fightBattle(currentRoom.getMonsters(), player.getCurrency(), player.getItems());
         if (won) {
-            String message = next.getName() + " defeated!\n\n"
+            showMessage(next.getName() + " defeated!\n\n"
                     + "Rewards\n"
                     + "Currency (gold, silver, copper): " + next.getCurrency() + "\n"
-                    + "Item: " + next.getItem();
-            showMessage(message);
-            addHistory("Victory: " + next.getName() + " | Currency: "
-                    + next.getCurrency() + " | Item: " + next.getItem());
+                    + "Item: " + next.getItem());
+            addHistory("Victory in " + currentRoom.getName() + ": " + next.getName()
+                    + " | Currency: " + next.getCurrency() + " | Item: " + next.getItem());
         } else {
             showMessage("There are no enemies nearby.");
-            addHistory("No battle: the encounter queue is empty.");
+            addHistory("No battle: no monsters in " + currentRoom.getName() + ".");
         }
-        updateNextBattleLabel();
-        updatePlayerStatus();
+
+        updateAll();
+
+        if (!dungeon.hasAnyMonster()) {
+            showMessage("The realm is safe. Every monster is defeated.\n\n"
+                    + "Start a new game to play again.");
+            addHistory("VICTORY: the realm is safe.");
+        }
     }
 
-    //Add randomly generated monsters to the encounter queue
+    /** Moves one room along the shortest path to the closest monster. */
+    private void hunt() {
+        if (currentRoom.hasMonster()) {
+            showMessage("Monsters are here. Press Fight first.");
+            addHistory("Trail: monsters already in " + currentRoom.getName() + ".");
+            return;
+        }
+
+        Room target = dungeon.nearestMonster(currentRoom);
+        if (target == null) {
+            showMessage("No monsters remain. The realm is safe.");
+            return;
+        }
+
+        List<Room> path = dungeon.findPath(currentRoom, target);
+        if (path.size() < 2) return;
+
+        Room next = path.get(1);
+        addHistory("Trail: " + (path.size() - 1) + " room(s) to "
+                + target.getName() + ". Moving to " + next.getName() + ".");
+        trail = path;
+        moveTo(next, false);
+        trail = dungeon.findPath(currentRoom, target);
+        minimap.repaint();
+    }
+
     private void addMonsters() {
-        int previousCount = gameAI.getMonsterEncounters().size();
-        gameAI.addRandom();
-        int addedCount = gameAI.getMonsterEncounters().size() - previousCount;
-        showMessage(addedCount + " new monsters have entered the encounter queue.");
-        addHistory("Added " + addedCount + " monsters to the encounter queue.");
-        updateNextBattleLabel();
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : dungeon.allRooms()) {
+            if (!room.getId().equals("village")) candidates.add(room);
+        }
+        if (candidates.isEmpty()) return;
+
+        Room target = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        gameAI.addRandom(target.getMonsters(), 2);
+        showMessage("Reinforcements arrive in " + target.getName() + ".");
+        addHistory("Added 2 monsters to " + target.getName() + ".");
+        updateAll();
     }
 
-    /**
-     Resets all player progress and battle history,
-     then creates a fresh set of monsters for a new game.
-     */
     private void startNewGame() {
-        gameAI.getMonsterEncounters().clear();
         player.getCurrency().replaceAll(amount -> 0);
         player.getItems().clear();
-        gameAI.addRandom();
         historyArea.setText("");
-        showMessage("A new adventure begins. Your status and battle history have been reset.");
-        updateNextBattleLabel();
+        startAdventure();
+        updateAll();
+        showMessage("A new adventure begins. The map is hidden again.");
+    }
+
+    private void moveTo(Room target) {
+        moveTo(target, true);
+    }
+
+    private void moveTo(Room target, boolean clearTrail) {
+        if (!currentRoom.getNeighbors().contains(target)) return;
+        if (clearTrail) trail.clear();
+        currentRoom = target;
+        target.setVisited(true);
+        showMessage(describeRoom());
+        addHistory("Moved to " + target.getName() + ".");
+        updateAll();
+    }
+
+    private String describeRoom() {
+        StringBuilder sb = new StringBuilder("You are in " + currentRoom.getName() + ".");
+        int count = currentRoom.getMonsters().size();
+        if (count == 0) {
+            sb.append("\n\nThe way is clear.");
+        } else {
+            sb.append("\n\n").append(count)
+              .append(count == 1 ? " monster waits here:" : " monsters wait here:");
+            for (Monster monster : currentRoom.getMonsters()) {
+                sb.append("\n  · ").append(monster.getName());
+            }
+            sb.append("\n\nPress Fight to attack the first one.");
+        }
+        return sb.toString();
+    }
+
+    private Room neighborAt(int dx, int dy) {
+        Room best = null;
+        int bestScore = 0;
+        int bestDistance = Integer.MAX_VALUE;
+        for (Room neighbor : currentRoom.getNeighbors()) {
+            int roomDx = neighbor.getGridX() - currentRoom.getGridX();
+            int roomDy = neighbor.getGridY() - currentRoom.getGridY();
+            int score = roomDx * dx + roomDy * dy;
+            int distance = Math.abs(roomDx) + Math.abs(roomDy);
+            if (score > bestScore || (score > 0 && score == bestScore && distance < bestDistance)) {
+                best = neighbor;
+                bestScore = score;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    private void bindKeys() {
+        bindMove("W", 0, -1);
+        bindMove("A", -1, 0);
+        bindMove("S", 0, 1);
+        bindMove("D", 1, 0);
+        bindMove("UP", 0, -1);
+        bindMove("LEFT", -1, 0);
+        bindMove("DOWN", 0, 1);
+        bindMove("RIGHT", 1, 0);
+    }
+
+    private void bindMove(String key, int dx, int dy) {
+        String name = "move-" + key;
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key), name);
+        getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                Room target = neighborAt(dx, dy);
+                if (target == null) {
+                    showMessage("No door leads that way from " + currentRoom.getName() + ".");
+                } else {
+                    moveTo(target);
+                }
+            }
+        });
+    }
+
+    // ---- view updates ------------------------------------------------
+
+    private void updateAll() {
+        updateRoomBanner();
+        rebuildDoors();
         updatePlayerStatus();
+        minimap.repaint();
+    }
+
+    private void updateRoomBanner() {
+        int count = currentRoom.getMonsters().size();
+        String state = count == 0
+                ? "the way is clear"
+                : count + (count == 1 ? " monster here" : " monsters here");
+        String bossTag = currentRoom.isBoss() ? " · guardian lair" : "";
+        roomBanner.setText("<html><div style='text-align:center'>You are in <b>"
+                + currentRoom.getName() + "</b>" + bossTag
+                + "<br><span style='font-size:10px'>" + state + "</span></div></html>");
+    }
+
+    private void rebuildDoors() {
+        doorsPanel.removeAll();
+        for (Room neighbor : currentRoom.getNeighbors()) {
+            String extra = neighbor.hasMonster() ? "  (" + neighbor.getMonsters().size() + ")" : "";
+            JButton button = new JButton("→ " + neighbor.getName() + extra);
+            styleButton(button, false);
+            button.addActionListener(e -> moveTo(neighbor));
+            doorsPanel.add(button);
+        }
+        doorsPanel.revalidate();
+        doorsPanel.repaint();
     }
 
     private void showMessage(String message) {
@@ -262,16 +486,7 @@ public class FantasyQuestGUI extends JFrame {
                 + (itemCount == 1 ? " item" : " items"));
     }
 
-    private void updateNextBattleLabel() {
-        Monster next = gameAI.getMonsterEncounters().peek();
-        if (next == null) {
-            nextBattleLabel.setText("No enemies detected   ·   Add monsters to continue");
-        } else {
-            nextBattleLabel.setText("Next encounter   ·   " + next.getName());
-        }
-    }
-
-    private Image createWindowIcon() {
+    static Image createWindowIcon() {
         BufferedImage icon = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = icon.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -286,11 +501,122 @@ public class FantasyQuestGUI extends JFrame {
         return icon;
     }
 
+    // ---- minimap -----------------------------------------------------
+
+    private class MinimapPanel extends JPanel {
+
+        MinimapPanel() {
+            setBackground(PARCHMENT);
+            setOpaque(true);
+            ToolTipManager.sharedInstance().registerComponent(this);
+        }
+
+        private Point centerOf(Room room) {
+            int x = PAD + (room.getGridX() - dungeon.minX()) * CELL;
+            int y = PAD + (room.getGridY() - dungeon.minY()) * CELL;
+            return new Point(x, y);
+        }
+
+        private Rectangle boundsOf(Room room) {
+            Point p = centerOf(room);
+            return new Rectangle(p.x - ROOM_SIZE / 2, p.y - ROOM_SIZE / 2, ROOM_SIZE, ROOM_SIZE);
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent event) {
+            if (dungeon == null) return null;
+            for (Room room : dungeon.allRooms()) {
+                if (!room.isVisited() && !trail.contains(room)) continue;
+                if (boundsOf(room).contains(event.getPoint())) {
+                    int count = room.getMonsters().size();
+                    String detail = count == 0 ? "cleared" : count + (count == 1 ? " monster" : " monsters");
+                    return room.getName() + " — " + detail;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (dungeon == null) return;
+
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            // doors between known rooms (each door drawn once)
+            g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.setColor(BORDER_COLOR);
+            for (Room room : dungeon.allRooms()) {
+                for (Room neighbor : room.getNeighbors()) {
+                    if (room.getId().compareTo(neighbor.getId()) >= 0) continue;
+                    if (!room.isVisited() || !neighbor.isVisited()) continue;
+                    Point a = centerOf(room);
+                    Point b = centerOf(neighbor);
+                    g2.drawLine(a.x, a.y, b.x, b.y);
+                }
+            }
+
+            // shortest path from the hunt button
+            g2.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.setColor(TRAIL_GOLD);
+            for (int i = 0; i + 1 < trail.size(); i++) {
+                Point a = centerOf(trail.get(i));
+                Point b = centerOf(trail.get(i + 1));
+                g2.drawLine(a.x, a.y, b.x, b.y);
+            }
+
+            // rooms
+            for (Room room : dungeon.allRooms()) {
+                Rectangle bounds = boundsOf(room);
+
+                if (!room.isVisited()) {
+                    g2.setColor(UNKNOWN_ROOM);
+                    g2.fillOval(bounds.x + bounds.width / 2 - 4, bounds.y + bounds.height / 2 - 4, 8, 8);
+                    if (trail.contains(room)) {
+                        g2.setColor(TRAIL_GOLD);
+                        g2.setStroke(new BasicStroke(1.5f));
+                        g2.drawOval(bounds.x + bounds.width / 2 - 9, bounds.y + bounds.height / 2 - 9, 18, 18);
+                    }
+                    continue;
+                }
+
+                boolean here = room == currentRoom;
+                g2.setColor(here ? new Color(247, 233, 197) : PARCHMENT);
+                g2.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 8, 8);
+                g2.setColor(here ? new Color(79, 63, 44) : BORDER_COLOR);
+                g2.setStroke(new BasicStroke(here ? 3f : 1.4f));
+                g2.drawRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 8, 8);
+
+                if (room.hasMonster()) {
+                    g2.setColor(FIGHT_RED);
+                    g2.fillOval(bounds.x + bounds.width - 10, bounds.y - 3, 10, 10);
+                    if (room.isBoss()) {
+                        g2.setColor(new Color(120, 45, 40));
+                        g2.setStroke(new BasicStroke(1.5f));
+                        g2.drawOval(bounds.x + bounds.width - 11, bounds.y - 4, 12, 12);
+                    }
+                }
+            }
+
+            g2.setColor(new Color(150, 138, 116));
+            g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+            g2.drawString("N ▲", 6, 14);
+            g2.dispose();
+        }
+    }
+
     //main driver -----------
     public static void main(String[] args) {
-        GameAI gameAI = new GameAI();
-        gameAI.addRandom();
-        Player player = new Player();
-        SwingUtilities.invokeLater(() -> new FantasyQuestGUI(gameAI, player));
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("Fantasy Quest — Dungeon Map");
+            frame.setIconImage(createWindowIcon());
+            frame.setContentPane(new FantasyQuestGUI(new GameAI(), new Player()));
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.setMinimumSize(new Dimension(980, 720));
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+            frame.setVisible(true);
+        });
     }
 }

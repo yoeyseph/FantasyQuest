@@ -7,68 +7,58 @@ import java.util.concurrent.ThreadLocalRandom;
 
 public class GameAI {
 
-    private Queue<Monster> monsterEncounters;
-
-    public GameAI(){
-        this.monsterEncounters = new LinkedList<>();
+    /**
+     Adds 1 or 2 random monsters to the given encounter queue.
+     The queue now belongs to a room, not to the whole game.
+     */
+    public void addRandom(Queue<Monster> encounters) {
+        addRandom(encounters, ThreadLocalRandom.current().nextInt(1, 3));
     }
 
-    // needed for adding monsters manually in the main
-    public void addToQueue(Monster monster){
-        monsterEncounters.add(monster);
-    }
-
-    public void addRandom(){
-
-        for (int i = 1; i < 6; i++){
+    public void addRandom(Queue<Monster> encounters, int count) {
+        for (int i = 0; i < count; i++) {
             int randomNumber = ThreadLocalRandom.current().nextInt(1, 4);
 
-            if (randomNumber == 1){
-                Skeleton skeleton = new Skeleton();
-                monsterEncounters.add(skeleton);
-            } else if (randomNumber == 2){
-                Goblin goblin = new Goblin();
-                monsterEncounters.add(goblin);
+            if (randomNumber == 1) {
+                encounters.add(new Skeleton());
+            } else if (randomNumber == 2) {
+                encounters.add(new Goblin());
             } else {
-                Orc orc = new Orc();
-                monsterEncounters.add(orc);
+                encounters.add(new Orc());
             }
-
         }
     }
 
-    public Queue<Monster> getMonsterEncounters(){
-        return monsterEncounters;
-    }
+    /**
+     Fights the first monster in the room queue.
+     The winner takes the monster's currency and item.
+     */
+    public boolean fightBattle(Queue<Monster> encounters,
+                               ArrayList<Integer> playerCurrency,
+                               LinkedList<String> playerItems) {
 
-    public boolean fightBattle(ArrayList<Integer> playerCurrency, LinkedList<String> playerItems){
-
-        if (monsterEncounters.isEmpty()){
+        if (encounters.isEmpty()) {
             System.out.println("There are no enemies nearby");
             return false;
         }
 
-        Monster monster = monsterEncounters.poll();
+        Monster monster = encounters.poll();
         ArrayList<Integer> monsterCurrency = monster.getCurrency();
 
-        for (int i = 0; i < 3; i++){
+        for (int i = 0; i < 3; i++) {
             playerCurrency.set(i, playerCurrency.get(i) + monsterCurrency.get(i));
         }
 
-        if (monster.getItem().equals("None")) {
-            return true;
-        }
-        else {
+        if (!monster.getItem().equals("None")) {
             playerItems.add(monster.getItem());
         }
         return true;
     }
 
-    public void display(){
-        for (Monster monster : monsterEncounters){
+    public void display(Queue<Monster> encounters) {
+        for (Monster monster : encounters) {
             System.out.print(monster.getName() + " ");
         }
         System.out.println();
     }
-
 }
