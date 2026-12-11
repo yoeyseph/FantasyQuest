@@ -1,12 +1,13 @@
-package Projects1;
+package Projects1.Monsters;
 
 import java.util.ArrayList;
 import java.util.List;
-public class Skeleton implements Monster{
 
-    private String name = "Skeleton";
-    private ArrayList<Integer> currency = new ArrayList<>(List.of(10, 20, 30));
-    private String item = "Bone Knife";
+public class Orc implements Monster {
+
+    private String name = "Orc";
+    private ArrayList<Integer> currency = new ArrayList<>(List.of(20, 50, 75));
+    private String item = "Orc hammer";
 
     @Override
     public String getItem(){

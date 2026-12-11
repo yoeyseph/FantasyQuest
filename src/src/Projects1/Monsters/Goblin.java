@@ -1,4 +1,4 @@
-package Projects1;
+package Projects1.Monsters;
 
 import java.util.ArrayList;
 import java.util.List;

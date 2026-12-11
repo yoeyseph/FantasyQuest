@@ -1,6 +1,12 @@
 package Projects1;
 
+import Projects1.Monsters.Goblin;
+import Projects1.Monsters.Monster;
+import Projects1.Monsters.Orc;
+import Projects1.Monsters.Skeleton;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.Queue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -41,7 +47,7 @@ public class GameAI {
         return monsterEncounters;
     }
 
-    public boolean fightBattle(ArrayList<Integer> playerCurrency, LinkedList<String> playerItems){
+    public boolean fightBattle(ArrayList<Integer> playerCurrency, HashMap<String, Integer> playerItems){
 
         if (monsterEncounters.isEmpty()){
             System.out.println("There are no enemies nearby");
@@ -59,7 +65,7 @@ public class GameAI {
             return true;
         }
         else {
-            playerItems.add(monster.getItem());
+            playerItems.put(monster.getItem(), playerItems.getOrDefault(monster.getItem(), 0) + 1);
         }
         return true;
     }

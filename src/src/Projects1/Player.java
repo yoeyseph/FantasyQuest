@@ -1,5 +1,7 @@
 package Projects1;
 
+
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -7,14 +9,14 @@ import java.util.List;
 public class Player {
 
     private ArrayList<Integer> currency = new ArrayList<>(List.of(0,0,0));
-    private LinkedList<String> items = new LinkedList<>();
+    private HashMap<String, Integer> items = new HashMap<>();
 
 
     public ArrayList<Integer> getCurrency(){
         return currency;
     }
 
-    public LinkedList<String> getItems(){
+    public HashMap<String, Integer> getItems(){
         return items;
     }
 
@@ -30,9 +32,9 @@ public class Player {
             return "You have no items";
         }
 
-        StringBuilder sb = new StringBuilder("Items: ");
-        for (String item : items) {
-            sb.append(item).append("  ");
+        StringBuilder sb = new StringBuilder("---------------Items--------------- \n");
+        for (String item : items.keySet()) {
+            sb.append(item).append(": ").append(items.get(item)).append("\n");
         }
         return sb.toString().trim();
     }
